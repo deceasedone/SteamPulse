@@ -7,6 +7,7 @@
 !tsconfig.json
 !.eslintrc.json
 !components.json
+!infra/*.json
 gcp_keys.json
 *-key.json
 *credentials*.json

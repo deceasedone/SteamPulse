@@ -29,10 +29,10 @@ graph LR
 ```
 
 1. **Orchestration (Airflow):** the DAG runs the ingestion Cloud Run job, then — only on success — the transform job. It defaults to **weekly** (`STEAM_DAG_SCHEDULE`) to stay inside the GCP always-free tier; see [Running costs](#-running-costs).
-2. **Ingestion (Python):** discovers app ids from the storefront, fetches metadata with retry/backoff, and uploads NDJSON batches to GCS. The checkpoint and discovered-id list are stored **in GCS**, so an execution on ephemeral compute resumes where the last one stopped rather than restarting from zero.
+2. **Ingestion (Python):** discovers app ids from the storefront, fetches metadata with retry/backoff, and uploads NDJSON batches to GCS. Each run fetches new games, re-fetches recent releases, and refreshes a rotating slice of the catalogue, so every game is re-fetched on a fixed cycle. The checkpoint, rotation cursor and discovered-id list are stored **in GCS**, so an execution on ephemeral compute resumes where the last one stopped.
 3. **Storage (BigQuery):** an external table over `gs://<bucket>/raw_layer/*` separates storage from compute.
 4. **Transformation:** `transform.py` rebuilds `stg_games` (deduplicated to the newest snapshot per game), then `mart_trends` and `mart_publishers`.
-5. **Quality gate:** uniqueness, null, range and row-count assertions run after every build. A failure raises, so the job fails loudly instead of publishing bad data.
+5. **Quality gate:** uniqueness, null, range, freshness and row-count assertions run after every build. A failure raises, so the job fails loudly instead of publishing bad data — including when ingestion has stopped and the lake has gone stale.
 6. **Visualisation (Next.js):** pages are React Server Components that query BigQuery directly and revalidate hourly.
 
 > **Note on dbt:** the transformation logic in *this* repository is plain Python + BigQuery SQL (`transform.py`), including its own data-quality assertions. A parallel dbt implementation of the same models lives in **[steampulse-dbt](https://github.com/deceasedone/steampulse-dbt)**. The BigQuery dataset is named `dbt_gsinha` for historical reasons; the tables the dashboard reads are the ones `transform.py` builds.
@@ -52,32 +52,51 @@ graph LR
 
 ## 💰 Running costs
 
-The project is designed to sit inside the GCP **always-free** tier. Measured against this dataset (9,786 games, 2.1 MB staging table):
+The project is designed to sit inside the GCP **always-free** tier. Measured against this dataset (11,690 games, ~2.5 MB staging table):
 
 | Service | Usage | Free tier | Headroom |
 | --- | --- | --- | --- |
-| BigQuery storage | 2.1 MB | 10 GB/mo | 0.02% |
+| BigQuery storage | ~2.5 MB | 10 GB/mo | <0.1% |
 | BigQuery queries | ~40 MB per full site refresh | 1 TiB/mo | ~26,000 refreshes/mo |
-| GCS storage | ~158 MB added per ingest run | 5 GB | see cadence below |
-| Cloud Run Jobs | ~1.8 h (~6,400 vCPU-sec) per run | 180k vCPU-sec/mo | see cadence below |
+| GCS storage | ~19 KB per game fetched | 5 GB | see below |
+| Cloud Run Jobs | ~1.6 s per game fetched, mostly Steam rate-limit pauses | 180k vCPU-sec/mo | see below |
 
-**Ingestion cadence is the only real cost lever.** A full refresh re-fetches every app id, so cost scales linearly with how often it runs:
+**What a run fetches.** Each run fetches three groups: games never fetched before (~130 new releases a week), games released in the last `RECENT_DAYS` (60) so new releases keep gaining reviews, and the next `REFRESH_BATCH` (1,500) known games in rotation. At 1,500 a week the whole catalogue is re-fetched about every 8 weeks.
 
-| Cadence | Cloud Run | GCS (90-day retention) | Verdict |
+| Cadence | Games per run | Cloud Run | GCS growth |
 | --- | --- | --- | --- |
-| Daily | 107% of free tier | 284% of free tier | ❌ over on both |
-| Every 3 days | 36% | 95% | ⚠️ GCS at the edge |
-| **Weekly (default)** | **15%** | **41%** | ✅ comfortable |
+| **Weekly (default)** | ~1,600–2,900 | ~6–11% of free tier | ~130–230 MB/month |
+| Daily | same | ~45–75% | ~0.9–1.6 GB/month |
 
-Override with `STEAM_DAG_SCHEDULE` (e.g. `0 3 */3 * *`).
+Measured on the first rotation run: 1,624 games in 43 minutes, of which 32 minutes were pauses after Steam rate-limited the run (each throttled game is retried, none skipped). Steam's limit, not the code, sets this floor, so fetching faster would not help; fetching less would. Lower `RECENT_DAYS` to shrink the every-run list of recent releases (about 1,200 games at 60 days).
+
+Override with `STEAM_DAG_SCHEDULE` (e.g. `0 3 */3 * *`) and tune `REFRESH_BATCH` / `RECENT_DAYS`.
 
 **Hard guards worth setting once:**
 
 * A [custom BigQuery quota](https://cloud.google.com/bigquery/docs/custom-quotas) (IAM & Admin → Quotas → "Query usage per day"). Unlike a budget alert, this makes queries *fail* rather than bill — set 20 GB/day and BigQuery cannot charge you.
-* A GCS lifecycle rule to expire old raw batches, or the lake grows without bound.
+* A GCS lifecycle rule to expire old raw batches — **but only once the refresh cycle is shorter than the retention period and has completed once.** The lake is the only copy of each game's data; a rule that deletes a game's last snapshot removes it from the warehouse on the next rebuild. With 11,690 games at 1,500 a week (~8 weeks per cycle), a 90-day rule is safe after the first full cycle.
 * **Do not use Cloud Composer** for the DAG — managed Airflow has no free tier and starts around $300/month. The local `docker-compose` setup is the intended path.
 
 The dashboard also caps every query with `maximumBytesBilled` and rate-limits its public API routes.
+
+---
+
+## 🔔 Alerting
+
+Jobs that fail are only useful if someone hears about it. [`infra/alert-policy.json`](infra/alert-policy.json) emails you when either Cloud Run job fails; with the transform's freshness check, that includes ingestion silently stopping. Free under Cloud Monitoring.
+
+Create an email channel and note the `name` it prints (`projects/…/notificationChannels/…`):
+
+```bash
+gcloud beta monitoring channels create --display-name="SteamPulse owner" --type=email --channel-labels=email_address=YOUR_EMAIL --project steampulse-data-eng
+```
+
+Then create the policy against it:
+
+```bash
+gcloud alpha monitoring policies create --policy-from-file=infra/alert-policy.json --notification-channels=CHANNEL_NAME --project steampulse-data-eng
+```
 
 ---
 
@@ -86,14 +105,15 @@ The dashboard also caps every query with `maximumBytesBilled` and rate-limits it
 ### Data pipeline
 
 * **Resumable ingestion** — checkpoint state in GCS survives container restarts.
+* **Rotating refresh** — every game is re-fetched on a fixed cycle (~8 weeks) and recent releases every run, at a bounded per-run cost.
 * **Honest rate-limit handling** — a `429` sleeps and retries *the same* app id instead of skipping it.
 * **Observable failures** — network and parse errors are counted and logged; a run where >50% of fetches fail aborts rather than reporting success on an empty load.
 * **Deterministic models** — dedup orders by ingestion time, and genre/publisher picks are explicitly ordered, so rebuilds are reproducible.
-* **Quality gate** — primary-key uniqueness, non-negative prices, rating ranges and a minimum row count, enforced before marts are published.
+* **Quality gate** — primary-key uniqueness, non-negative prices, rating ranges, a minimum row count, and a freshness check that fails the build if no data has been fetched in 14 days.
 
 ### Dashboard
 
-* **Hype tracker** — review velocity (reviews/day since launch) over a selectable window, bucketed by release age.
+* **Hype tracker** — current momentum (reviews gained per day between a game's last two fetches) plus lifetime velocity (reviews/day since launch) over a selectable window, bucketed by release age.
 * **Publisher leaderboard** — ranks by *consistency* (standard deviation of Metacritic), not just average.
 * **Genre trends** — catalogue size, pricing, and a price-versus-quality scatter.
 * **Game explorer** — server-side filtering, sorting and pagination across the full catalogue with a debounced search.
