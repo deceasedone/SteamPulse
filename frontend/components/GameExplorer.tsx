@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronsUpDown, RotateCcw, Search } from 'lucide-react';
 import { KPICard } from '@/components/KPICard';
+import { ScoreChip } from '@/components/ScoreChip';
 import { inr } from '@/components/charts/theme';
 import type { ExploreStats, Game, PaginatedGames } from '@/lib/types';
 
@@ -25,12 +26,6 @@ function formatDate(raw: string | null): string {
   if (!raw) return '—';
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
-}
-
-function ratingClass(score: number): string {
-  if (score >= 75) return 'text-lime';
-  if (score >= 50) return 'text-warn';
-  return 'text-danger';
 }
 
 interface Props {
@@ -231,7 +226,7 @@ export function GameExplorer({ initialResult, genres }: Props) {
                 setMaxPrice(Number(e.target.value));
                 setPage(1);
               }}
-              className="w-full accent-[#66c0f4]"
+              className="w-full accent-pulse"
               aria-valuetext={maxPrice >= PRICE_MAX ? 'Any price' : `₹${maxPrice}`}
             />
           </div>
@@ -254,7 +249,7 @@ export function GameExplorer({ initialResult, genres }: Props) {
                 setMinRating(Number(e.target.value));
                 setPage(1);
               }}
-              className="w-full accent-[#a3cf06]"
+              className="w-full accent-lime"
               aria-valuetext={minRating ? `${minRating} or higher` : 'Any rating'}
             />
           </div>
@@ -424,11 +419,7 @@ export function GameExplorer({ initialResult, genres }: Props) {
                         </td>
                         <td className="px-5 py-3">
                           {game.metacritic ? (
-                            <span
-                              className={`font-semibold tabular-nums ${ratingClass(game.metacritic)}`}
-                            >
-                              {game.metacritic}
-                            </span>
+                            <ScoreChip score={game.metacritic} />
                           ) : (
                             <span className="text-ink-subtle">—</span>
                           )}

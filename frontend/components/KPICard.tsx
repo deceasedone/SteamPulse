@@ -9,16 +9,10 @@ interface KPICardProps {
   isLoading?: boolean;
 }
 
-const accentRing = {
-  pulse: 'group-hover:border-pulse/50',
-  lime: 'group-hover:border-lime/50',
-  neutral: 'group-hover:border-edge-strong',
-} as const;
-
 const accentText = {
   pulse: 'text-pulse',
   lime: 'text-lime',
-  neutral: 'text-ink-muted',
+  neutral: 'text-ink',
 } as const;
 
 /** Em dash rather than "0" or "NaN" when a metric is unavailable. */
@@ -44,7 +38,7 @@ export function KPICard({
         <div className="skeleton mb-4 h-3.5 w-2/3">
           <div className="skeleton-shimmer" />
         </div>
-        <div className="skeleton h-8 w-1/2">
+        <div className="skeleton h-9 w-1/2">
           <div className="skeleton-shimmer" />
         </div>
       </div>
@@ -52,28 +46,17 @@ export function KPICard({
   }
 
   return (
-    <div
-      className={`panel group p-5 transition-colors duration-300 ${accentRing[accent]}`}
-    >
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <p className="text-[0.8125rem] font-medium leading-tight text-ink-muted">
-          {label}
-        </p>
+    <div className="panel p-5">
+      <div className="mb-2 flex items-start justify-between gap-3">
+        <p className="text-sm leading-tight text-ink-muted">{label}</p>
         {icon && (
-          <span
-            className={`shrink-0 opacity-60 transition-opacity group-hover:opacity-100 ${accentText[accent]}`}
-            aria-hidden="true"
-          >
+          <span className={`shrink-0 opacity-70 ${accentText[accent]}`} aria-hidden="true">
             {icon}
           </span>
         )}
       </div>
-
-      <p className="text-3xl font-semibold tracking-tight text-ink tabular-nums">
-        {format(value)}
-      </p>
-
-      {sublabel && <p className="mt-1.5 text-xs text-ink-subtle">{sublabel}</p>}
+      <p className={`figure text-4xl ${accentText[accent]}`}>{format(value)}</p>
+      {sublabel && <p className="mt-2 text-xs text-ink-subtle">{sublabel}</p>}
     </div>
   );
 }

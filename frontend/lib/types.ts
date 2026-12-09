@@ -55,6 +55,7 @@ export interface HypeScore {
 
 export interface DashboardStats {
   total_games: number;
+  publishers: number;
   avg_price: number | null;
   avg_metacritic: number | null;
   median_price: number | null;
@@ -62,6 +63,7 @@ export interface DashboardStats {
   paid_games: number;
   total_reviews: number;
   free_percentage: number | null;
+  last_fetched_at: string | null;
 }
 
 export interface GamesPerYear {
@@ -91,5 +93,25 @@ export interface DashboardPayload {
   stats: DashboardStats;
   yearlyTrend: GamesPerYear[];
   topGenres: GenreCount[];
-  lastUpdated: string;
+  lastUpdated: string | null;
+}
+
+export interface MomentumGame {
+  appid: number;
+  name: string;
+  primary_genre: string | null;
+  metacritic: number | null;
+  reviews_per_day: number;
+  window_days: number;
+  latest_reviews: number;
+  header_image?: string | null;
+}
+
+export interface TrendingGame {
+  appid: number;
+  name: string;
+  primary_genre: string | null;
+  metacritic: number | null;
+  header_image: string | null;
+  rate: number;
 }

@@ -10,9 +10,16 @@ vi.mock('@/lib/bigquery', () => ({
   QueryError: class QueryError extends Error {},
 }));
 
-const { getGames, getHype, getPublishers, isSortable } = await import(
-  '@/lib/queries'
-);
+const {
+  getDashboardStats,
+  getGames,
+  getHype,
+  getMomentum,
+  getPublisherCovers,
+  getPublishers,
+  isSortable,
+  MOMENTUM_MAX_WINDOW_DAYS,
+} = await import('@/lib/queries');
 
 const lastSql = () => String(runQuery.mock.calls.at(-1)?.[0] ?? '');
 const lastParams = () =>
@@ -132,5 +139,56 @@ describe('getPublishers', () => {
     await getPublishers(10);
     expect(lastSql()).toContain('stg_games');
     expect(lastSql()).toContain('STDDEV_SAMP(metacritic)');
+  });
+});
+
+describe('getDashboardStats', () => {
+  it('reports when the data was fetched, not when the page rendered', async () => {
+    runQuerySingle.mockResolvedValue({
+      total_games: 1,
+      last_fetched_at: '2026-12-07T03:03:26Z',
+    });
+    const result = await getDashboardStats();
+    expect(result.lastUpdated).toBe('2026-12-07T03:03:26Z');
+  });
+});
+
+describe('getMomentum', () => {
+  it('only counts windows short enough to be current', async () => {
+    runQuerySingle.mockResolvedValue({ qualifying: 3 });
+    const result = await getMomentum(10);
+    expect(lastParams().maxWindow).toBe(MOMENTUM_MAX_WINDOW_DAYS);
+    expect(result.qualifying).toBe(3);
+  });
+
+  it('clamps the limit', async () => {
+    runQuerySingle.mockResolvedValue({ qualifying: 0 });
+    await getMomentum(9999);
+    const rowsCall = runQuery.mock.calls.find((c) =>
+      String(c[0]).includes('ORDER BY v.reviews_per_day DESC'),
+    );
+    expect(rowsCall?.[1]).toMatchObject({ limit: 50 });
+  });
+
+  it('degrades to an empty panel before the mart exists', async () => {
+    runQuery.mockRejectedValue(new Error('Not found: Table mart_game_velocity'));
+    const result = await getMomentum(10);
+    expect(result).toEqual({ games: [], qualifying: 0 });
+  });
+});
+
+describe('getPublisherCovers', () => {
+  it('skips the query entirely when there are no publishers', async () => {
+    expect(await getPublisherCovers([])).toEqual({});
+    expect(runQuery).not.toHaveBeenCalled();
+  });
+
+  it('passes publisher names as a parameter, deduplicated', async () => {
+    runQuery.mockResolvedValue([{ publisher: 'Valve', images: ['a.jpg'] }]);
+    const covers = await getPublisherCovers(['Valve', 'Valve', "Robert'); DROP"]);
+    expect(lastParams().names).toEqual(['Valve', "Robert'); DROP"]);
+    expect(lastSql()).toContain('IN UNNEST(@names)');
+    expect(lastSql()).not.toContain('DROP');
+    expect(covers).toEqual({ Valve: ['a.jpg'] });
   });
 });

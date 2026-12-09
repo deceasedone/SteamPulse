@@ -20,7 +20,6 @@ export default async function ExplorePage() {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
-        eyebrow="Explore"
         title="Game"
         titleAccent="explorer"
         description="Filter and sort the full tracked catalogue. Sorting and paging run in the warehouse, so they apply to every match — not just the visible page."

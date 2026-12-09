@@ -7,6 +7,7 @@ import type {
   GenreStats,
   Game,
   HypeScore,
+  MomentumGame,
   PublisherStats,
 } from './types';
 
@@ -19,13 +20,15 @@ export async function getDashboardStats() {
   const statsQuery = `
     SELECT
       COUNT(*) AS total_games,
+      COUNT(DISTINCT publisher) AS publishers,
       ROUND(AVG(price), 2) AS avg_price,
       ROUND(AVG(metacritic), 1) AS avg_metacritic,
       APPROX_QUANTILES(price, 2)[OFFSET(1)] AS median_price,
       COUNTIF(is_free = TRUE) AS free_games,
       COUNTIF(is_free = FALSE) AS paid_games,
       COALESCE(SUM(total_reviews), 0) AS total_reviews,
-      ROUND(SAFE_DIVIDE(COUNTIF(is_free = TRUE), COUNT(*)) * 100, 1) AS free_percentage
+      ROUND(SAFE_DIVIDE(COUNTIF(is_free = TRUE), COUNT(*)) * 100, 1) AS free_percentage,
+      FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', MAX(ingested_at)) AS last_fetched_at
     FROM ${TABLES.stgGames}
   `;
 
@@ -60,7 +63,8 @@ export async function getDashboardStats() {
     throw new Error('stg_games returned no aggregate row');
   }
 
-  return { stats, yearlyTrend, topGenres, lastUpdated: new Date().toISOString() };
+  // When the newest data was fetched, not when this page was rendered.
+  return { stats, yearlyTrend, topGenres, lastUpdated: stats.last_fetched_at };
 }
 
 // --------------------------------------------------------------------------
@@ -307,4 +311,119 @@ export async function getCatalogueFreshness() {
     newestRelease: row?.newest_release ?? null,
     stalenessDays: row?.staleness_days ?? null,
   };
+}
+
+// --------------------------------------------------------------------------
+// Momentum
+// --------------------------------------------------------------------------
+/** Only windows this short count as current momentum. */
+export const MOMENTUM_MAX_WINDOW_DAYS = 60;
+
+/**
+ * Reviews gained per day between a game's two most recent fetches. Unlike the
+ * hype score this is current, but it needs two fetches of the same game, so it
+ * fills in as weekly refreshes accumulate.
+ */
+export async function getMomentum(limit = 10) {
+  const safeLimit = Math.min(50, Math.max(1, Math.round(limit)));
+  const params = { maxWindow: MOMENTUM_MAX_WINDOW_DAYS, limit: safeLimit };
+
+  try {
+    const [games, counts] = await Promise.all([
+      runQuery<MomentumGame>(
+        `
+        SELECT
+          g.appid, g.name, g.primary_genre, g.metacritic, g.header_image,
+          v.reviews_per_day, v.window_days, v.latest_reviews
+        FROM ${TABLES.martVelocity} v
+        JOIN ${TABLES.stgGames} g USING (appid)
+        WHERE v.window_days <= @maxWindow AND v.reviews_per_day > 0
+        ORDER BY v.reviews_per_day DESC
+        LIMIT @limit
+        `,
+        params,
+      ),
+      runQuerySingle<{ qualifying: number }>(
+        `
+        SELECT COUNTIF(window_days <= @maxWindow) AS qualifying
+        FROM ${TABLES.martVelocity}
+        `,
+        { maxWindow: MOMENTUM_MAX_WINDOW_DAYS },
+      ),
+    ]);
+    return { games, qualifying: counts?.qualifying ?? 0 };
+  } catch {
+    // The mart appears after transform.py first runs with it.
+    console.warn('[queries] mart_game_velocity unavailable');
+    return { games: [] as MomentumGame[], qualifying: 0 };
+  }
+}
+
+// --------------------------------------------------------------------------
+// Trending shelf
+// --------------------------------------------------------------------------
+export type TrendingBasis = 'momentum' | 'lifetime';
+
+/**
+ * The Overview's lead games. Uses current momentum once enough games have two
+ * fetches; until then, reviews per day since launch for recent releases.
+ */
+export async function getTrending(count = 5) {
+  const momentum = await getMomentum(count * 2);
+  const withArt = momentum.games.filter((g) => g.header_image);
+  if (withArt.length >= count) {
+    return {
+      basis: 'momentum' as TrendingBasis,
+      games: withArt.slice(0, count).map((g) => ({
+        appid: g.appid,
+        name: g.name,
+        primary_genre: g.primary_genre,
+        metacritic: g.metacritic,
+        header_image: g.header_image ?? null,
+        rate: g.reviews_per_day,
+      })),
+    };
+  }
+
+  // A stale lake can leave the last year empty; widen before giving up.
+  for (const days of [365, 1095]) {
+    const hype = (await getHype(days, count * 2)).filter((g) => g.header_image);
+    if (hype.length >= count) {
+      return {
+        basis: 'lifetime' as TrendingBasis,
+        windowDays: days,
+        games: hype.slice(0, count).map((g) => ({
+          appid: g.appid,
+          name: g.name,
+          primary_genre: g.primary_genre,
+          metacritic: g.metacritic,
+          header_image: g.header_image ?? null,
+          rate: g.hype_score,
+        })),
+      };
+    }
+  }
+  return { basis: 'lifetime' as TrendingBasis, games: [] };
+}
+
+// --------------------------------------------------------------------------
+// Publisher covers
+// --------------------------------------------------------------------------
+/** Each publisher's most-reviewed games with art, to show a studio by its work. */
+export async function getPublisherCovers(publishers: string[], perPublisher = 3) {
+  const names = [...new Set(publishers)].slice(0, 50);
+  if (names.length === 0) return {} as Record<string, string[]>;
+
+  const rows = await runQuery<{ publisher: string; images: string[] }>(
+    `
+    SELECT
+      publisher,
+      ARRAY_AGG(header_image ORDER BY total_reviews DESC LIMIT ${Math.min(6, Math.max(1, perPublisher))}) AS images
+    FROM ${TABLES.stgGames}
+    WHERE publisher IN UNNEST(@names) AND header_image IS NOT NULL
+    GROUP BY publisher
+    `,
+    { names },
+  );
+  return Object.fromEntries(rows.map((r) => [r.publisher, r.images]));
 }

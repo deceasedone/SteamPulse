@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { Flame, Sparkles, TrendingUp } from 'lucide-react';
 import { ChartContainer } from '@/components/ChartContainer';
+import { RankedArtList } from '@/components/RankedArtList';
 import type { HypeScore } from '@/lib/types';
 import {
   CHART,
@@ -38,26 +39,20 @@ interface Props {
   initialWindow: number;
 }
 
+type WindowResult = { days: number; games: HypeScore[]; error?: string };
+
 export function HypeExplorer({ initialGames, initialWindow }: Props) {
   const [days, setDays] = useState(initialWindow);
-  const [games, setGames] = useState<HypeScore[]>(initialGames);
-  const [error, setError] = useState<string | undefined>();
-  const [isPending, startTransition] = useTransition();
+  // Results for windows other than the server-rendered one, keyed by window so
+  // a stale response can never be shown under the wrong button.
+  const [result, setResult] = useState<WindowResult | null>(null);
 
   useEffect(() => {
-    // The server already rendered this window; skip the redundant refetch.
-    if (days === initialWindow) {
-      setGames(initialGames);
-      setError(undefined);
-      return;
-    }
+    if (days === initialWindow) return;
 
     const controller = new AbortController();
-    startTransition(() => {});
-
     (async () => {
       try {
-        setError(undefined);
         const res = await fetch(`/api/hype?days=${days}`, {
           signal: controller.signal,
         });
@@ -69,16 +64,25 @@ export function HypeExplorer({ initialGames, initialWindow }: Props) {
           );
         }
         const json = await res.json();
-        setGames(json.all ?? []);
+        setResult({ days, games: json.all ?? [] });
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
-        setError((err as Error).message);
-        setGames([]);
+        setResult({ days, games: [], error: (err as Error).message });
       }
     })();
 
     return () => controller.abort();
-  }, [days, initialWindow, initialGames]);
+  }, [days, initialWindow]);
+
+  const current: WindowResult | null =
+    days === initialWindow
+      ? { days, games: initialGames }
+      : result?.days === days
+        ? result
+        : null;
+  const games = current?.games ?? [];
+  const error = current?.error;
+  const isLoading = current === null;
 
   // Bucket by actual age so a game cannot appear in two columns.
   const fresh = games.filter((g) => g.days_since_release <= 30);
@@ -152,7 +156,7 @@ export function HypeExplorer({ initialGames, initialWindow }: Props) {
           title="Fastest-growing titles"
           subtitle="Reviews per day since launch"
           height="h-[500px]"
-          isLoading={isPending}
+          isLoading={isLoading}
           error={error}
           isEmpty={chartData.length === 0}
         >
@@ -236,48 +240,24 @@ export function HypeExplorer({ initialGames, initialWindow }: Props) {
           <section key={key} className="panel p-5">
             <div className="mb-1 flex items-center gap-2.5">
               <Icon className={`h-5 w-5 ${accent}`} aria-hidden="true" />
-              <h2 className="text-base font-semibold text-ink">{title}</h2>
+              <h2 className="font-display text-2xl leading-none font-bold text-ink">{title}</h2>
             </div>
             <p className="mb-4 text-sm text-ink-muted">{blurb}</p>
 
-            {rows.length === 0 ? (
-              <p className="py-8 text-center text-sm text-ink-subtle">
-                Nothing in this bracket for the selected window
-              </p>
-            ) : (
-              <ol className="space-y-2">
-                {rows.slice(0, 5).map((game, i) => (
-                  <li
-                    key={game.appid}
-                    className="flex items-center gap-3 rounded-lg bg-surface-raised px-3 py-2.5"
-                  >
-                    <span className="w-5 shrink-0 text-sm font-semibold tabular-nums text-ink-subtle">
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <a
-                        href={`https://store.steampowered.com/app/${game.appid}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="truncate text-sm font-medium text-ink hover:text-pulse"
-                      >
-                        {game.name}
-                      </a>
-                      <p className="truncate text-xs text-ink-subtle">
-                        {game.primary_genre ?? 'Uncategorised'}
-                        {game.metacritic ? ` · ★ ${game.metacritic}` : ''}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className={`text-sm font-semibold tabular-nums ${accent}`}>
-                        {Math.round(game.hype_score).toLocaleString()}
-                      </p>
-                      <p className="text-[10px] text-ink-subtle">rev/day</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <RankedArtList
+              accent="text-hot"
+              emptyText="Nothing in this bracket for the selected window"
+              items={rows.slice(0, 5).map((game) => ({
+                key: game.appid,
+                href: `https://store.steampowered.com/app/${game.appid}`,
+                title: game.name,
+                detail: game.primary_genre ?? 'Uncategorised',
+                score: game.metacritic,
+                images: game.header_image ? [game.header_image] : [],
+                figure: `+${Math.round(game.hype_score).toLocaleString()}`,
+                figureLabel: 'reviews a day',
+              }))}
+            />
           </section>
         ))}
       </div>

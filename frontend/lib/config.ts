@@ -11,6 +11,7 @@ export const TABLES = {
   stgGames: fqn('stg_games'),
   martTrends: fqn('mart_trends'),
   martPublishers: fqn('mart_publishers'),
+  martVelocity: fqn('mart_game_velocity'),
 } as const;
 
 // BigQuery cancels a query that would exceed this rather than billing it.
@@ -18,7 +19,7 @@ export const MAX_BYTES_BILLED = Number(
   process.env.BQ_MAX_BYTES_BILLED ?? 500_000_000, // 500 MB
 );
 
-/** Seconds to cache route responses. The warehouse rebuilds daily. */
+/** Seconds to cache route responses. The warehouse rebuilds weekly. */
 export const CACHE_TTL_SECONDS = Number(
   process.env.CACHE_TTL_SECONDS ?? 3600,
 );

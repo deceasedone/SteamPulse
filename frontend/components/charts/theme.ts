@@ -1,42 +1,43 @@
 // Shared Recharts styling so every chart matches.
 export const CHART = {
-  pulse: '#66c0f4',
-  lime: '#a3cf06',
-  warn: '#f5a524',
-  danger: '#f65e5e',
-  violet: '#a78bfa',
-  grid: '#1f2b3a',
-  axis: '#94a6bd',
-  ink: '#f1f5f9',
+  pulse: '#7ab8ff',
+  lime: '#6fdba0',
+  hot: '#ff8a5b',
+  warn: '#f2c14e',
+  danger: '#f07a7a',
+  violet: '#b49cff',
+  grid: '#2e3358',
+  axis: '#a6abcf',
+  ink: '#eef0fa',
 } as const;
 
-/** Categorical sequence for multi-series charts. */
+/** Categorical sequence for multi-series charts, distinct on the indigo ground. */
 export const SERIES = [
   CHART.pulse,
   CHART.lime,
+  CHART.hot,
   CHART.violet,
   CHART.warn,
-  '#4dd4ac',
-  '#f472b6',
-  '#60a5fa',
-  '#fbbf24',
+  '#5fd4d0',
+  '#f28ab8',
+  '#a3b8ff',
 ] as const;
 
 export const tooltipStyle = {
-  backgroundColor: '#0d141d',
-  border: '1px solid #2c3d52',
+  backgroundColor: '#1c1f38',
+  border: '1px solid #3d4370',
   borderRadius: '10px',
   padding: '10px 12px',
-  boxShadow: '0 8px 24px rgb(0 0 0 / 0.45)',
+  boxShadow: '0 10px 28px rgb(8 9 20 / 0.55)',
 } as const;
 
 export const tooltipLabelStyle = {
-  color: '#f1f5f9',
+  color: '#eef0fa',
   fontWeight: 600,
   marginBottom: 4,
 } as const;
 
-export const tooltipItemStyle = { color: '#94a6bd' } as const;
+export const tooltipItemStyle = { color: '#a6abcf' } as const;
 
 export const axisTick = { fill: CHART.axis, fontSize: 12 } as const;
 

@@ -1,7 +1,13 @@
 import { Clock } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { HypeExplorer } from '@/components/HypeExplorer';
-import { getCatalogueFreshness, getHype } from '@/lib/queries';
+import { MomentumPanel } from '@/components/MomentumPanel';
+import {
+  MOMENTUM_MAX_WINDOW_DAYS,
+  getCatalogueFreshness,
+  getHype,
+  getMomentum,
+} from '@/lib/queries';
 
 export const revalidate = 3600;
 
@@ -27,14 +33,16 @@ export const metadata = {
 export default async function HypePage() {
   const { newestRelease, stalenessDays } = await getCatalogueFreshness();
   const initialWindow = defaultWindow(stalenessDays);
-  const initialGames = await getHype(initialWindow);
+  const [initialGames, momentum] = await Promise.all([
+    getHype(initialWindow),
+    getMomentum(10),
+  ]);
 
   const isStale = stalenessDays !== null && stalenessDays > 60;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
-        eyebrow="Hype"
         title="Review velocity"
         titleAccent="tracker"
         description="Reviews earned per day since launch — a proxy for how fast a title is picking up players right now."
@@ -58,6 +66,12 @@ export default async function HypePage() {
           </p>
         </div>
       )}
+
+      <MomentumPanel
+        games={momentum.games}
+        qualifying={momentum.qualifying}
+        maxWindowDays={MOMENTUM_MAX_WINDOW_DAYS}
+      />
 
       <HypeExplorer initialGames={initialGames} initialWindow={initialWindow} />
     </main>

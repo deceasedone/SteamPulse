@@ -1,17 +1,20 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Barlow, Barlow_Condensed } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const barlow = Barlow({
+  variable: '--font-barlow',
   subsets: ['latin'],
+  weight: ['400', '500', '600'],
   display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+// Condensed cut for headings and figures: a scoreboard voice for stats.
+const barlowCondensed = Barlow_Condensed({
+  variable: '--font-barlow-condensed',
   subsets: ['latin'],
+  weight: ['500', '600', '700'],
   display: 'swap',
 });
 
@@ -21,11 +24,11 @@ export const metadata: Metadata = {
     template: '%s | SteamPulse',
   },
   description:
-    'Steam market analytics: review velocity, publisher performance and genre pricing trends across 10,000+ titles.',
+    'Steam market analytics: review velocity, publisher performance and genre pricing trends across 11,000+ titles.',
 };
 
 export const viewport: Viewport = {
-  themeColor: '#070b10',
+  themeColor: '#15172b',
   colorScheme: 'dark',
 };
 
@@ -33,7 +36,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${barlow.variable} ${barlowCondensed.variable}`}>
       <body className="antialiased">
         <a
           href="#content"

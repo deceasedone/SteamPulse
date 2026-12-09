@@ -54,7 +54,7 @@ const getOptions = () => {
 let client: BigQuery | null = null;
 const getClient = () => (client ??= new BigQuery(getOptions()));
 
-export type QueryParams = Record<string, string | number | boolean | null>;
+export type QueryParams = Record<string, string | number | boolean | null | string[]>;
 
 /**
  * Run a parameterised query. Errors propagate: swallowing them makes an auth

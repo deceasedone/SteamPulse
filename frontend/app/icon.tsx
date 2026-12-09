@@ -14,7 +14,7 @@ export default function Icon() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#66c0f4',
+          background: '#7ab8ff',
           borderRadius: 7,
         }}
       >
@@ -23,7 +23,7 @@ export default function Icon() {
           height="26"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#070b10"
+          stroke="#15172b"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"

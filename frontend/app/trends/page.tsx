@@ -16,7 +16,6 @@ export default async function TrendsPage() {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
-        eyebrow="Trends"
         title="Genre market"
         titleAccent="analysis"
         description="How catalogue volume, pricing and critical reception vary across genres."

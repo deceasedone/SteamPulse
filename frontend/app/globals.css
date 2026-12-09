@@ -1,35 +1,38 @@
 @import "tailwindcss";
 
-/* Design tokens. Steam-derived palette; the app commits to a dark theme. */
+/* Design tokens. Deep indigo ground so game art carries the colour; sky and
+   mint split the headings, coral marks momentum. Dark theme only. */
 @theme {
   /* Surfaces, darkest to lightest */
-  --color-ground: #070b10;
-  --color-surface: #0d141d;
-  --color-surface-raised: #141e2a;
-  --color-surface-hover: #1a2634;
+  --color-ground: #15172b;
+  --color-surface: #1c1f38;
+  --color-surface-raised: #242845;
+  --color-surface-hover: #2b3052;
 
   /* Hairlines */
-  --color-edge: #1f2b3a;
-  --color-edge-strong: #2c3d52;
+  --color-edge: #2e3358;
+  --color-edge-strong: #3d4370;
 
   /* Text */
-  --color-ink: #f1f5f9;
-  --color-ink-muted: #94a6bd;
-  --color-ink-subtle: #64748b;
+  --color-ink: #eef0fa;
+  --color-ink-muted: #a6abcf;
+  --color-ink-subtle: #8287b2;
 
   /* Accents */
-  --color-pulse: #66c0f4;
-  --color-pulse-dim: #3d8ec4;
-  --color-lime: #a3cf06;
-  --color-lime-dim: #7fa004;
-  --color-warn: #f5a524;
-  --color-danger: #f65e5e;
+  --color-pulse: #7ab8ff;
+  --color-pulse-dim: #4f8fe0;
+  --color-lime: #6fdba0;
+  --color-lime-dim: #45b37a;
+  --color-hot: #ff8a5b;
+
+  /* Rating scale (Metacritic convention) */
+  --color-warn: #f2c14e;
+  --color-danger: #f07a7a;
 
   /* Loaded in layout.tsx via next/font */
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-barlow-condensed), var(--font-barlow), ui-sans-serif, sans-serif;
 
-  /* Motion */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -45,19 +48,8 @@ body {
   background-color: var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 16px;
   -webkit-font-smoothing: antialiased;
-}
-
-/* Ambient wash so long pages do not read as a flat black slab. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(60rem 40rem at 15% -10%, rgb(102 192 244 / 0.07), transparent 70%),
-    radial-gradient(50rem 35rem at 90% 0%, rgb(163 207 6 / 0.05), transparent 70%);
 }
 
 :focus-visible {
@@ -67,10 +59,9 @@ body::before {
 }
 
 ::selection {
-  background: rgb(102 192 244 / 0.3);
+  background: rgb(122 184 255 / 0.3);
 }
 
-/* Scrollbars matching the surface palette. */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-edge-strong) transparent;
@@ -87,14 +78,20 @@ body::before {
   border-radius: 6px;
   border: 2px solid var(--color-ground);
 }
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--color-ink-subtle);
-}
 
 @utility panel {
   background-color: var(--color-surface);
   border: 1px solid var(--color-edge);
-  border-radius: 0.875rem;
+  border-radius: 0.75rem;
+}
+
+/* Condensed figures read like a scoreboard and stay aligned in columns. */
+@utility figure {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1;
 }
 
 @keyframes shimmer {

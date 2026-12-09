@@ -39,7 +39,7 @@ export function Navbar() {
           <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-pulse">
             <Activity className="h-4.5 w-4.5 text-ground" strokeWidth={2.5} />
           </span>
-          <span className="text-lg font-semibold tracking-tight">
+          <span className="font-display text-2xl leading-none font-bold tracking-tight">
             <span className="text-pulse">Steam</span>
             <span className="text-lime">Pulse</span>
           </span>

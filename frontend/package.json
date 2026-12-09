@@ -15,7 +15,7 @@
     "@google-cloud/bigquery": "^8.1.1",
     "@tanstack/react-table": "^8.21.3",
     "lucide-react": "^0.563.0",
-    "next": "16.1.6",
+    "next": "^16.5.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "recharts": "^3.7.0"
@@ -27,7 +27,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.1.1",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
+    "eslint-config-next": "^16.5.1",
     "supports-color": "^11.0.0",
     "tailwindcss": "^4",
     "typescript": "^5",
