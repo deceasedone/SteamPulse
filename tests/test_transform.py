@@ -66,3 +66,30 @@ def test_all_sql_targets_the_configured_project():
 
 def test_min_row_guard_is_set():
     assert transform.MIN_EXPECTED_ROWS > 0
+
+
+def test_freshness_check_fails_the_build_when_ingest_stops():
+    """Transform kept succeeding on a frozen lake for a month. It must not."""
+    checks = dict(transform.QUALITY_CHECKS)
+    name = f"stg_games was fetched within {config.MAX_STALENESS_DAYS} days"
+    assert name in checks
+    sql = checks[name]
+    assert "MAX(ingested_at)" in sql
+    assert f"INTERVAL {config.MAX_STALENESS_DAYS} DAY" in sql
+
+
+def test_velocity_compares_two_snapshots_not_lifetime_totals():
+    sql = transform.MART_VELOCITY_SQL
+    assert config.RAW_TABLE_FQN in sql, "snapshots live only in the raw lake"
+    assert "l.reviews - b.reviews" in sql
+    assert f"INTERVAL {transform.VELOCITY_MIN_GAP_DAYS} DAY" in sql
+
+
+def test_velocity_collapses_duplicate_copies_of_a_fetch():
+    sql = transform.MART_VELOCITY_SQL
+    assert "PARTITION BY steam_id, DATE(SAFE_CAST(ingested_at AS TIMESTAMP))" in sql
+
+
+def test_velocity_mart_has_a_uniqueness_check():
+    names = [name for name, _ in transform.QUALITY_CHECKS]
+    assert "mart_game_velocity.appid is unique" in names

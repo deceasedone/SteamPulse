@@ -1,7 +1,8 @@
 """Discover Steam app ids, fetch their metadata, land NDJSON batches in GCS.
 
-Checkpoint and discovered-id state live in GCS so a run on ephemeral compute
-resumes where the previous one stopped.
+Each run fetches new games, re-fetches recent releases, and refreshes a
+rotating slice of the known catalogue. Checkpoint state lives in GCS so a run
+on ephemeral compute resumes where the previous one stopped.
 """
 import argparse
 import json
@@ -9,7 +10,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 from bs4 import BeautifulSoup
@@ -236,72 +237,158 @@ def _get_bucket():
         return None
 
 
-def fetch_details_and_store(state, session, all_ids):
-    checkpoint = state.read_json(CHECKPOINT_FILE, default={}) or {}
-    start_index = checkpoint.get("last_index", 0)
-    if start_index >= len(all_ids):
-        log.info("Checkpoint (%s) is past the id list; starting over", start_index)
-        start_index = 0
-    if start_index:
-        log.info("Resuming from index %s of %s", start_index, len(all_ids))
+RELEASE_DATE_FORMATS = ("%d %b, %Y", "%b %d, %Y", "%d %B, %Y", "%B %d, %Y")
 
-    bucket = _get_bucket()
-    batch = []
-    stats = {"ok": 0, "skipped": 0, "failed": 0, "rate_limited": 0}
-    index = start_index
 
-    while index < len(all_ids):
-        app_id = all_ids[index]
+def parse_release(game):
+    """Return (release date as ISO string or None, coming_soon)."""
+    release = game.get("release_date") or {}
+    if release.get("coming_soon"):
+        return None, True
+    raw = (release.get("date") or "").strip()
+    for fmt in RELEASE_DATE_FORMATS:
         try:
-            game = fetch_game(session, app_id)
-            if game is not None:
-                batch.append(game)
-                stats["ok"] += 1
-            else:
-                stats["skipped"] += 1
+            return datetime.strptime(raw, fmt).date().isoformat(), False
+        except ValueError:
+            continue
+    return None, False
 
-        except RateLimited:
-            stats["rate_limited"] += 1
-            log.warning(
-                "Rate limited at index %s; sleeping %ss then retrying the same id",
-                index,
-                config.RATE_LIMIT_SLEEP,
-            )
-            time.sleep(config.RATE_LIMIT_SLEEP)
-            continue  # deliberately does NOT advance - retry this app id
 
-        except (requests.RequestException, ValueError) as exc:
-            # Logged, not swallowed: an outage must not look like "no new games".
-            stats["failed"] += 1
-            log.warning("app %s failed: %s", app_id, exc)
+def track_release(recent, app_id, game, today):
+    """Keep `recent` to games released (or due) soon enough to refresh weekly."""
+    key = str(app_id)
+    released, coming_soon = parse_release(game)
+    seen = (recent.get(key) or {}).get("seen", today.isoformat())
+    if coming_soon:
+        recent[key] = {"released": None, "seen": seen}
+    elif released and (today - date.fromisoformat(released)).days <= config.RECENT_DAYS:
+        recent[key] = {"released": released, "seen": seen}
+    else:
+        recent.pop(key, None)
 
-        index += 1
 
+def prune_recent(recent, today):
+    release_cutoff = today - timedelta(days=config.RECENT_DAYS)
+    seen_cutoff = today - timedelta(days=config.COMING_SOON_MAX_DAYS)
+    for key, entry in list(recent.items()):
+        if entry.get("released"):
+            if date.fromisoformat(entry["released"]) < release_cutoff:
+                del recent[key]
+        elif date.fromisoformat(entry.get("seen", today.isoformat())) < seen_cutoff:
+            del recent[key]
+
+
+def fetch_details_and_store(state, session, all_ids, persist=True):
+    """Fetch this run's games in three phases, each resumable:
+
+    1. new     - ids never fetched (all_ids[last_index:])
+    2. recent  - games released within RECENT_DAYS, re-fetched every run
+    3. refresh - the next REFRESH_BATCH known ids, wrapping, so the whole
+                 catalogue is re-fetched on a fixed cycle
+    """
+    checkpoint = state.read_json(CHECKPOINT_FILE, default={}) or {}
+    frontier = min(checkpoint.get("last_index", 0), len(all_ids))
+    cursor = checkpoint.get("refresh_cursor")
+    if cursor is None:
+        # State from before rotation existed: start with the most recently
+        # discovered games, the new releases frozen at launch-day values.
+        cursor = max(0, frontier - config.REFRESH_BATCH)
+    recent = dict(checkpoint.get("recent") or {})
+    progress = {"last_index": frontier, "refresh_cursor": cursor}
+
+    now = datetime.now(timezone.utc)
+    today = now.date()
+    run_id = now.strftime("run%H%M%S")
+    bucket = _get_bucket()
+    stats = {"ok": 0, "skipped": 0, "failed": 0, "rate_limited": 0}
+    phase_counts = {"new": 0, "recent": 0, "refresh": 0}
+    fetched_this_run = set()
+    batch = []
+    seq = 0
+
+    def save_checkpoint():
+        if persist:
+            state.write_json(CHECKPOINT_FILE, {**progress, "recent": recent})
+
+    def flush():
+        nonlocal batch, seq
+        if not batch:
+            return
+        seq += 1
+        name = f"{run_id}_{seq:05d}"
+        save_batch_locally(batch, name)
+        upload_batch_to_gcs(bucket, batch, name)
+        batch = []
+        save_checkpoint()
+        log.info(
+            "Progress %s | ok=%s skipped=%s failed=%s",
+            phase_counts, stats["ok"], stats["skipped"], stats["failed"],
+        )
+        time.sleep(config.BATCH_SLEEP)
+
+    def fetch(app_id, phase):
+        fetched_this_run.add(app_id)
+        phase_counts[phase] += 1
+        while True:
+            try:
+                game = fetch_game(session, app_id)
+                break
+            except RateLimited:
+                stats["rate_limited"] += 1
+                log.warning(
+                    "Rate limited on app %s; sleeping %ss then retrying the same id",
+                    app_id, config.RATE_LIMIT_SLEEP,
+                )
+                time.sleep(config.RATE_LIMIT_SLEEP)
+            except (requests.RequestException, ValueError) as exc:
+                # Logged, not swallowed: an outage must not look like "no new games".
+                stats["failed"] += 1
+                log.warning("app %s failed: %s", app_id, exc)
+                return
+        if game is None:
+            stats["skipped"] += 1
+            recent.pop(str(app_id), None)
+            return
+        stats["ok"] += 1
+        track_release(recent, app_id, game, today)
+        batch.append(game)
         if len(batch) >= config.BATCH_SIZE:
-            save_batch_locally(batch, index)
-            upload_batch_to_gcs(bucket, batch, index)
-            batch = []
-            state.write_json(CHECKPOINT_FILE, {"last_index": index})
-            log.info(
-                "Progress %s/%s | ok=%s skipped=%s failed=%s",
-                index,
-                len(all_ids),
-                stats["ok"],
-                stats["skipped"],
-                stats["failed"],
-            )
-            time.sleep(config.BATCH_SLEEP)
+            flush()
 
-    if batch:
-        save_batch_locally(batch, index)
-        upload_batch_to_gcs(bucket, batch, index)
-
-    state.write_json(CHECKPOINT_FILE, {"last_index": len(all_ids)})
     log.info(
-        "Ingestion complete: ok=%s skipped=%s failed=%s rate_limited=%s",
-        stats["ok"],
-        stats["skipped"],
-        stats["failed"],
+        "Plan: %s new, %s recent, refresh %s from position %s of %s",
+        len(all_ids) - frontier, len(recent),
+        min(config.REFRESH_BATCH, len(all_ids)), cursor, len(all_ids),
+    )
+
+    for index in range(frontier, len(all_ids)):
+        fetch(all_ids[index], "new")
+        progress["last_index"] = index + 1
+
+    known = set(all_ids)
+    by_newest = sorted(
+        recent.items(), key=lambda kv: kv[1].get("released") or "9999", reverse=True
+    )
+    for key, _ in by_newest:
+        app_id = int(key)
+        if app_id in known and app_id not in fetched_this_run:
+            fetch(app_id, "recent")
+
+    pool = progress["last_index"]
+    position = cursor % pool if pool else 0
+    for _ in range(min(config.REFRESH_BATCH, pool)):
+        app_id = all_ids[position]
+        if app_id not in fetched_this_run:
+            fetch(app_id, "refresh")
+        position = (position + 1) % pool
+        progress["refresh_cursor"] = position
+
+    flush()
+    prune_recent(recent, today)
+    save_checkpoint()
+    log.info(
+        "Ingestion complete: %s | ok=%s skipped=%s failed=%s rate_limited=%s",
+        phase_counts, stats["ok"], stats["skipped"], stats["failed"],
         stats["rate_limited"],
     )
 
@@ -334,8 +421,8 @@ def main():
     ids = get_relevant_game_ids(state, session, args.target)
     if args.limit:
         ids = ids[: args.limit]
-        log.info("--limit: processing only the first %s ids", len(ids))
-    fetch_details_and_store(state, session, ids)
+        log.info("--limit: processing only the first %s ids; checkpoint untouched", len(ids))
+    fetch_details_and_store(state, session, ids, persist=not args.limit)
 
 
 if __name__ == "__main__":
