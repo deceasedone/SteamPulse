@@ -52,12 +52,12 @@ graph LR
 
 ## 💰 Running costs
 
-The project is designed to sit inside the GCP **always-free** tier. Measured against this dataset (11,690 games, ~2.5 MB staging table):
+The project is designed to sit inside the GCP **always-free** tier. Measured against this dataset (12,080 games, ~2.7 MB staging table):
 
 | Service | Usage | Free tier | Headroom |
 | --- | --- | --- | --- |
-| BigQuery storage | ~2.5 MB | 10 GB/mo | <0.1% |
-| BigQuery queries | ~40 MB per full site refresh | 1 TiB/mo | ~26,000 refreshes/mo |
+| BigQuery storage | ~2.7 MB | 10 GB/mo | <0.1% |
+| BigQuery queries | ~60 MB per Overview rebuild (10 MB minimum per table read) | 1 TiB/mo | ~17,000 rebuilds/mo |
 | GCS storage | ~19 KB per game fetched | 5 GB | see below |
 | Cloud Run Jobs | ~1.6 s per game fetched, mostly Steam rate-limit pauses | 180k vCPU-sec/mo | see below |
 
@@ -65,26 +65,44 @@ The project is designed to sit inside the GCP **always-free** tier. Measured aga
 
 | Cadence | Games per run | Cloud Run | GCS growth |
 | --- | --- | --- | --- |
-| **Weekly (default)** | ~1,600–2,900 | ~6–11% of free tier | ~130–230 MB/month |
-| Daily | same | ~45–75% | ~0.9–1.6 GB/month |
+| **Weekly (default)** | ~2,600–2,900 (measured) | ~9–11% of free tier | ~200–230 MB/month |
+| Daily | same | ~65–75% | ~1.4–1.6 GB/month |
 
-Measured on the first rotation run: 1,624 games in 43 minutes, of which 32 minutes were pauses after Steam rate-limited the run (each throttled game is retried, none skipped). Steam's limit, not the code, sets this floor, so fetching faster would not help; fetching less would. Lower `RECENT_DAYS` to shrink the every-run list of recent releases (about 1,200 games at 60 days).
+Measured on the first rotation run: 1,624 games in 43 minutes, of which 32 minutes were pauses after Steam rate-limited the run (each throttled game is retried, none skipped). Steady-state weekly runs since then: 2,573 and 2,882 games in 64 and 74 minutes, with 48 and 56 rate-limit retries and no failures. Steam's limit, not the code, sets this floor, so fetching faster would not help; fetching less would. Lower `RECENT_DAYS` to shrink the every-run list of recent releases (about 1,200 games at 60 days).
 
 Override with `STEAM_DAG_SCHEDULE` (e.g. `0 3 */3 * *`) and tune `REFRESH_BATCH` / `RECENT_DAYS`.
 
 **Hard guards worth setting once:**
 
 * A [custom BigQuery quota](https://cloud.google.com/bigquery/docs/custom-quotas) (IAM & Admin → Quotas → "Query usage per day"). Unlike a budget alert, this makes queries *fail* rather than bill — set 20 GB/day and BigQuery cannot charge you.
-* A GCS lifecycle rule to expire old raw batches — **but only once the refresh cycle is shorter than the retention period and has completed once.** The lake is the only copy of each game's data; a rule that deletes a game's last snapshot removes it from the warehouse on the next rebuild. With 11,690 games at 1,500 a week (~8 weeks per cycle), a 90-day rule is safe after the first full cycle.
+* A GCS lifecycle rule to expire old raw batches — **but only once the refresh cycle is shorter than the retention period and has completed once.** The lake is the only copy of each game's data; a rule that deletes a game's last snapshot removes it from the warehouse on the next rebuild. With 12,000 games at 1,500 a week (~8 weeks per cycle), a 90-day rule is safe after the first full cycle.
 * **Do not use Cloud Composer** for the DAG — managed Airflow has no free tier and starts around $300/month. The local `docker-compose` setup is the intended path.
 
 The dashboard also caps every query with `maximumBytesBilled` and rate-limits its public API routes.
 
 ---
 
+## 🗓️ Scheduling
+
+Production runs on Cloud Scheduler: ingest every Monday at 03:00 UTC, then transform. The two are not chained, so transform must start after ingest has finished. Steady-state ingest takes about 75 minutes and grows with the recent-release list, so schedule transform three hours after ingest:
+
+```bash
+gcloud scheduler jobs update http steam-transform-weekly --schedule="0 6 * * 1" --location us-central1 --project steampulse-data-eng
+```
+
+A transform that starts early is not dangerous (dedup keeps the newest snapshot, and next week's run catches up), but it publishes a week-old view. The Airflow DAG in `dags/` chains the two properly.
+
+---
+
 ## 🔔 Alerting
 
 Jobs that fail are only useful if someone hears about it. [`infra/alert-policy.json`](infra/alert-policy.json) emails you when either Cloud Run job fails; with the transform's freshness check, that includes ingestion silently stopping. Free under Cloud Monitoring.
+
+The monitoring commands live in gcloud's alpha and beta components. Install them once:
+
+```bash
+gcloud components install alpha beta
+```
 
 Create an email channel and note the `name` it prints (`projects/…/notificationChannels/…`):
 

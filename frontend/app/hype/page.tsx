@@ -27,7 +27,7 @@ function defaultWindow(stalenessDays: number | null): number {
 export const metadata = {
   title: 'Hype tracker',
   description:
-    'Steam games ranked by review velocity — reviews earned per day since launch.',
+    'Steam games ranked by current review momentum and by reviews per day since launch.',
 };
 
 export default async function HypePage() {
@@ -45,7 +45,7 @@ export default async function HypePage() {
       <PageHeader
         title="Review velocity"
         titleAccent="tracker"
-        description="Reviews earned per day since launch — a proxy for how fast a title is picking up players right now."
+        description="Momentum is each game's current pace between its last two fetches. The tracker below ranks recent releases by reviews per day since launch."
       />
 
       {isStale && (

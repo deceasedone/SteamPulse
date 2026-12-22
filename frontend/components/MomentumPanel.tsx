@@ -1,5 +1,6 @@
 import { Gauge } from 'lucide-react';
 import { compact } from '@/components/charts/theme';
+import { RankedRow } from '@/components/RankedArtList';
 import type { MomentumGame } from '@/lib/types';
 
 interface Props {
@@ -28,7 +29,7 @@ export function MomentumPanel({ games, qualifying, maxWindowDays }: Props) {
     <section className="panel mb-8 p-5 sm:p-6">
       <div className="mb-1 flex items-center gap-2.5">
         <Gauge className="h-5 w-5 text-hot" aria-hidden="true" />
-        <h2 className="text-base font-semibold text-ink">Momentum now</h2>
+        <h2 className="font-display text-2xl leading-none font-bold text-ink">Momentum now</h2>
       </div>
       <p className="mb-4 max-w-2xl text-sm text-ink-muted">
         Reviews gained per day between a game&apos;s two most recent fetches, at most{' '}
@@ -37,36 +38,24 @@ export function MomentumPanel({ games, qualifying, maxWindowDays }: Props) {
       </p>
 
       <ol className="grid grid-cols-1 gap-2 md:grid-cols-2">
-          {games.map((game, i) => (
-            <li
-              key={game.appid}
-              className="flex items-center gap-3 rounded-lg bg-surface-raised px-3 py-2.5"
-            >
-              <span className="w-5 shrink-0 text-sm font-semibold tabular-nums text-ink-subtle">
-                {i + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <a
-                  href={`https://store.steampowered.com/app/${game.appid}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block truncate text-sm font-medium text-ink hover:text-pulse"
-                >
-                  {game.name}
-                </a>
-                <p className="truncate text-xs text-ink-subtle">
-                  {game.primary_genre ?? 'Uncategorised'} · {compact(game.latest_reviews)}{' '}
-                  reviews · over {game.window_days} days
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="figure text-xl text-hot">
-                  +{Math.round(game.reviews_per_day).toLocaleString()}
-                </p>
-                <p className="text-[10px] text-ink-subtle">rev/day</p>
-              </div>
-            </li>
-          ))}
+        {games.map((game, i) => (
+          <li key={game.appid}>
+            <RankedRow
+              rank={i + 1}
+              accent="text-hot"
+              item={{
+                key: game.appid,
+                href: `https://store.steampowered.com/app/${game.appid}`,
+                title: game.name,
+                detail: `${game.primary_genre ?? 'Uncategorised'}, ${compact(game.latest_reviews)} reviews`,
+                score: game.metacritic,
+                images: game.header_image ? [game.header_image] : [],
+                figure: `+${Math.round(game.reviews_per_day).toLocaleString()}`,
+                figureLabel: `a day over ${Math.round(game.window_days)} days`,
+              }}
+            />
+          </li>
+        ))}
       </ol>
     </section>
   );

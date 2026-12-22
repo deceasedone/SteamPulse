@@ -146,7 +146,10 @@ export function GameExplorer({ initialResult, genres }: Props) {
     <>
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KPICard label="Matching games" value={stats.filtered_count} accent="pulse" />
-        <KPICard label="Average price" value={inr(stats.avg_price)} />
+        <KPICard
+          label="Average price"
+          value={inr(stats.avg_price === null ? null : Math.round(stats.avg_price))}
+        />
         <KPICard label="Average rating" value={stats.avg_rating} accent="lime" />
         <KPICard
           label="Free to play"

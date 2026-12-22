@@ -16,7 +16,7 @@ export default async function DashboardPage() {
 
   const shelfDescription =
     trending.basis === 'momentum'
-      ? 'Ranked by reviews gained per day between the last two weekly fetches.'
+      ? "Ranked by reviews gained per day between each game's last two fetches."
       : `Released in the past ${
           'windowDays' in trending && trending.windowDays === 1095 ? 'three years' : 'year'
         }, ranked by reviews per day since launch.`;

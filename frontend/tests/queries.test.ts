@@ -192,3 +192,23 @@ describe('getPublisherCovers', () => {
     expect(covers).toEqual({ Valve: ['a.jpg'] });
   });
 });
+
+describe('ranking determinism', () => {
+  // A ranking on one number alone lets tied rows swap places between rebuilds.
+  it('breaks momentum ties by appid', async () => {
+    runQuerySingle.mockResolvedValue({ qualifying: 0 });
+    await getMomentum(10);
+    const sql = runQuery.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(sql).toContain('ORDER BY v.reviews_per_day DESC, v.appid');
+  });
+
+  it('breaks hype ties by appid', async () => {
+    await getHype(180);
+    expect(lastSql()).toContain('ORDER BY hype_score DESC, appid');
+  });
+
+  it('breaks publisher ties by name', async () => {
+    await getPublishers(10);
+    expect(lastSql()).toContain('ORDER BY total_games DESC, publisher');
+  });
+});

@@ -61,6 +61,33 @@ function Meta({ detail, score }: { detail?: string; score?: number | null }) {
   );
 }
 
+/** One ranked entry with a thumbnail. Also used on its own, e.g. the Momentum panel. */
+export function RankedRow({ item, rank, accent }: { item: RankedItem; rank: number; accent: string }) {
+  return (
+    <Wrap
+      href={item.href}
+      className="group flex items-center gap-3 rounded-lg bg-surface-raised p-2 pr-3 transition-colors hover:bg-surface-hover"
+    >
+      <div className="relative h-12 w-[6.4rem] shrink-0 overflow-hidden rounded bg-surface-hover">
+        {item.images[0] && (
+          <Image src={item.images[0]} alt="" fill sizes="104px" className="object-cover" unoptimized />
+        )}
+        <span className="figure absolute top-1 left-1 rounded bg-ground/85 px-1.5 py-0.5 text-sm text-ink">
+          {rank}
+        </span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-ink group-hover:text-pulse">{item.title}</p>
+        <Meta detail={item.detail} score={item.score} />
+      </div>
+      <div className="shrink-0 text-right">
+        <p className={`figure text-xl ${accent}`}>{item.figure}</p>
+        <p className="text-[11px] text-ink-subtle">{item.figureLabel}</p>
+      </div>
+    </Wrap>
+  );
+}
+
 /** A ranking where the leader shows its art and the rest carry a thumbnail. */
 export function RankedArtList({ items, accent, emptyText }: Props) {
   if (items.length === 0) {
@@ -98,27 +125,7 @@ export function RankedArtList({ items, accent, emptyText }: Props) {
 
       {rest.map((item, i) => (
         <li key={item.key}>
-          <Wrap
-            href={item.href}
-            className="group flex items-center gap-3 rounded-lg bg-surface-raised p-2 pr-3 transition-colors hover:bg-surface-hover"
-          >
-            <div className="relative h-12 w-[6.4rem] shrink-0 overflow-hidden rounded bg-surface-hover">
-              {item.images[0] && (
-                <Image src={item.images[0]} alt="" fill sizes="104px" className="object-cover" unoptimized />
-              )}
-              <span className="figure absolute top-1 left-1 rounded bg-ground/85 px-1.5 py-0.5 text-sm text-ink">
-                {i + 2}
-              </span>
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-ink group-hover:text-pulse">{item.title}</p>
-              <Meta detail={item.detail} score={item.score} />
-            </div>
-            <div className="shrink-0 text-right">
-              <p className={`figure text-xl ${accent}`}>{item.figure}</p>
-              <p className="text-[11px] text-ink-subtle">{item.figureLabel}</p>
-            </div>
-          </Wrap>
+          <RankedRow item={item} rank={i + 2} accent={accent} />
         </li>
       ))}
     </ol>

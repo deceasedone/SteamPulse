@@ -49,7 +49,7 @@ export async function getDashboardStats() {
     FROM ${TABLES.stgGames}
     WHERE primary_genre IS NOT NULL
     GROUP BY primary_genre
-    ORDER BY game_count DESC
+    ORDER BY game_count DESC, genre
     LIMIT 8
   `;
 
@@ -197,7 +197,7 @@ export async function getTrends() {
   // SELECT * tolerates both the old four-column mart and the current one.
   return runQuery<GenreStats>(`
     SELECT * FROM ${TABLES.martTrends}
-    ORDER BY total_games DESC
+    ORDER BY total_games DESC, genre
     LIMIT 20
   `);
 }
@@ -237,7 +237,7 @@ export async function getHype(days: number, limit = 40) {
       AND release_date <= CURRENT_DATE()
       AND release_date >= DATE_SUB(CURRENT_DATE(), INTERVAL @days DAY)
       AND total_reviews > 0
-    ORDER BY hype_score DESC
+    ORDER BY hype_score DESC, appid
     LIMIT @limit
     `,
     { days: safeDays, limit: safeLimit },
@@ -259,7 +259,7 @@ export async function getPublishers(limit = 50) {
       publisher, total_games, avg_rating, rating_stddev,
       high_quality_games, rated_games, total_reviews, avg_price
     FROM ${TABLES.martPublishers}
-    ORDER BY total_games DESC
+    ORDER BY total_games DESC, publisher
     LIMIT @limit
   `;
 
@@ -276,7 +276,7 @@ export async function getPublishers(limit = 50) {
     FROM ${TABLES.stgGames}
     WHERE publisher IS NOT NULL AND publisher != ''
     GROUP BY publisher
-    ORDER BY total_games DESC
+    ORDER BY total_games DESC, publisher
     LIMIT @limit
   `;
 
@@ -338,7 +338,7 @@ export async function getMomentum(limit = 10) {
         FROM ${TABLES.martVelocity} v
         JOIN ${TABLES.stgGames} g USING (appid)
         WHERE v.window_days <= @maxWindow AND v.reviews_per_day > 0
-        ORDER BY v.reviews_per_day DESC
+        ORDER BY v.reviews_per_day DESC, v.appid
         LIMIT @limit
         `,
         params,
@@ -418,7 +418,7 @@ export async function getPublisherCovers(publishers: string[], perPublisher = 3)
     `
     SELECT
       publisher,
-      ARRAY_AGG(header_image ORDER BY total_reviews DESC LIMIT ${Math.min(6, Math.max(1, perPublisher))}) AS images
+      ARRAY_AGG(header_image ORDER BY total_reviews DESC, appid LIMIT ${Math.min(6, Math.max(1, perPublisher))}) AS images
     FROM ${TABLES.stgGames}
     WHERE publisher IN UNNEST(@names) AND header_image IS NOT NULL
     GROUP BY publisher
