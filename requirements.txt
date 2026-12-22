@@ -18,7 +18,7 @@ grpcio-status==1.76.0
 idna==3.15
 packaging==26.0
 proto-plus==1.27.1
-protobuf==6.33.5
+protobuf==7.37.1
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
 pycparser==3.0
