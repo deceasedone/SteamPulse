@@ -1,34 +1,34 @@
-certifi==2026.10.18
-cffi==2.0.0
-charset-normalizer==3.4.4
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
 cryptography==50.0.0
-google-api-core==2.29.0
-google-auth==2.48.0
-google-cloud-bigquery==3.40.0
-google-cloud-core==2.5.0
+google-api-core==2.46.2
+google-auth==2.63.7
+google-cloud-bigquery==3.47.2
+google-cloud-core==2.9.2
 # Required by ingest.py / state_store.py. Its absence crashed every scheduled
 # Cloud Run ingest since 2026-08-03: it is present in local venvs but was never
 # declared, so the container image never had it.
-google-cloud-storage==3.1.1
-google-crc32c==1.8.0
-google-resumable-media==2.8.0
-googleapis-common-protos==1.72.0
-grpcio==1.76.0
-grpcio-status==1.76.0
-idna==3.15
-packaging==26.0
-proto-plus==1.27.1
+google-cloud-storage==3.18.2
+google-crc32c==1.9.1
+google-resumable-media==2.11.1
+googleapis-common-protos==1.76.0
+grpcio==1.86.1
+grpcio-status==1.86.1
+idna==3.22
+packaging==26.4
+proto-plus==1.29.0
 protobuf==6.33.5
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
-pycparser==3.0
+pycparser==3.12
 python-dateutil==2.9.0.post0
-python-dotenv==1.2.2
-requests==2.33.0
+python-dotenv==1.2.4
+requests==2.34.2
 rsa==4.9.1
 six==1.17.0
-typing_extensions==4.15.0
-urllib3==2.8.0
-beautifulsoup4==4.12.3
+typing_extensions==4.16.0
+urllib3==2.8.1
+beautifulsoup4==4.15.0
 # --- Development / CI only ---
-pytest==9.0.3
+pytest==9.2.0
